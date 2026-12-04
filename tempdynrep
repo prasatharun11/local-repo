@@ -1,0 +1,17 @@
+Hi Team,
+
+Regarding the CWE-1125 (Excessive Attack Surface) findings reported for multiple open ports, we have already reached out to the Cloud WAF team for clarification.
+
+As per their confirmation, the reported open ports are associated with the Imperva Cloud WAF edge and not the application origin server. This is expected behaviour when performing port scanning against an Imperva-protected FQDN, as Imperva operates as a reverse proxy and may respond on non-standard ports. They have also confirmed that this is a false positive and provided supporting documentation.
+
+I have attached the email correspondence with the Cloud WAF team for your reference.
+
+In this context, application login or full access to the application is not required to investigate or validate this particular finding. The issue is related to network-level port scanning at the Cloud WAF layer and is not associated with application functionality or authenticated user access.
+
+Therefore, the request for application access or login credentials is not relevant to the current vulnerability.
+
+We request the Veracode team to review the attached confirmation and supporting Imperva documentation and reassess the reported CWE-1125 findings accordingly.
+
+Please let us know if any further technical clarification related to the port scan results or WAF configuration is required.
+
+Thanks & Regards,
