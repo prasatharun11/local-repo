@@ -1,0 +1,98 @@
+import com.okta.jwt.AccessTokenVerifier;
+import com.okta.jwt.Jwt;
+import com.okta.jwt.JwtVerificationException;
+import com.okta.jwt.JwtVerifiers;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.time.Duration;
+import java.util.Map;
+
+public class OktaTokenService {
+
+    private static final Logger logger = LoggerFactory.getLogger(OktaTokenService.class);
+
+    private final String issuer;
+    private final AccessTokenVerifier verifier;
+
+    public OktaTokenService(String issuer, String audience) {
+        this.issuer = issuer;
+        logger.info("Initializing Okta verifier. issuer={}, audience={}", issuer, audience);
+
+        // Step 1: raw connectivity check to the JWKS endpoint
+        checkJwksReachable();
+
+        // Step 2: build the verifier (build once, reuse)
+        long start = System.currentTimeMillis();
+        try {
+            this.verifier = JwtVerifiers.accessTokenVerifierBuilder()
+                    .setIssuer(issuer)
+                    .setAudience(audience)
+                    .setConnectionTimeout(Duration.ofSeconds(5))
+                    .setReadTimeout(Duration.ofSeconds(5))
+                    .build();
+            logger.info("Verifier built in {} ms", System.currentTimeMillis() - start);
+        } catch (RuntimeException e) {
+            logger.error("Verifier build FAILED after {} ms", System.currentTimeMillis() - start, e);
+            throw e;
+        }
+    }
+
+    public Map<String, Object> fetchUserInfoClaims(String accessToken) {
+        if (accessToken == null || accessToken.isEmpty()) {
+            logger.warn("Access token is null or empty, skipping verification");
+            return null;
+        }
+
+        // Never log the token itself, only its shape
+        logger.debug("Verifying token. length={}, dotCount={}",
+                accessToken.length(), accessToken.chars().filter(c -> c == '.').count());
+
+        long start = System.currentTimeMillis();
+        try {
+            logger.debug("Calling verifier.decode() (first call also fetches signing keys)");
+            Jwt jwt = verifier.decode(accessToken);
+            long took = System.currentTimeMillis() - start;
+
+            Map<String, Object> claims = jwt.getClaims();
+            logger.info("Token verified in {} ms. sub={}, exp={}, claimKeys={}",
+                    took, claims.get("sub"), jwt.getExpiresAt(), claims.keySet());
+            return claims;
+
+        } catch (JwtVerificationException e) {
+            logger.warn("Token verification failed after {} ms: {}",
+                    System.currentTimeMillis() - start, e.getMessage(), e);
+            return null;
+        } catch (Exception e) {
+            // Network, SSL, timeout, proxy problems land here
+            logger.error("Unexpected error during verification after {} ms: {} - {}",
+                    System.currentTimeMillis() - start, e.getClass().getName(), e.getMessage(), e);
+            return null;
+        }
+    }
+
+    private void checkJwksReachable() {
+        String keysUrl = issuer + "/v1/keys";
+        long start = System.currentTimeMillis();
+        HttpURLConnection conn = null;
+        try {
+            logger.info("Checking JWKS reachability: {}", keysUrl);
+            conn = (HttpURLConnection) new URL(keysUrl).openConnection();
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(5000);
+            int code = conn.getResponseCode();
+            logger.info("JWKS endpoint responded HTTP {} in {} ms", code, System.currentTimeMillis() - start);
+        } catch (java.net.SocketTimeoutException e) {
+            logger.error("JWKS check TIMED OUT after {} ms. Likely a proxy/firewall/VPN issue", System.currentTimeMillis() - start);
+        } catch (javax.net.ssl.SSLException e) {
+            logger.error("JWKS check SSL error (corporate proxy cert?): {}", e.getMessage());
+        } catch (Exception e) {
+            logger.error("JWKS check failed after {} ms: {} - {}",
+                    System.currentTimeMillis() - start, e.getClass().getName(), e.getMessage());
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+}
