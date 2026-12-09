@@ -1,0 +1,18 @@
+@WebListener
+public class OktaInitListener implements ServletContextListener {
+    private static final Logger logger = LoggerFactory.getLogger(OktaInitListener.class);
+    private static volatile AccessTokenVerifier verifier;
+
+    public static AccessTokenVerifier getVerifier() { return verifier; }
+
+    @Override
+    public void contextInitialized(ServletContextEvent sce) {
+        long start = System.currentTimeMillis();
+        logger.info("Building Okta verifier...");
+        verifier = JwtVerifiers.accessTokenVerifierBuilder()
+                .setIssuer("https://YOUR_ORG.okta.com/oauth2/default")
+                .setAudience("api://default")
+                .build();
+        logger.info("Okta verifier ready in {} ms", System.currentTimeMillis() - start);
+    }
+}
